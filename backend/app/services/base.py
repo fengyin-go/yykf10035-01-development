@@ -5,6 +5,22 @@ from typing import Any
 
 from app.store import store
 
+VERSION_FIELD = "数据版本"
+
+
+def entry_version(entry: dict[str, Any]) -> int:
+    """读取业务记录当前数据版本；历史种子数据未显式记录时按第 1 版处理。"""
+    try:
+        return max(1, int(entry.get(VERSION_FIELD, 1)))
+    except (TypeError, ValueError):
+        return 1
+
+
+def bump_version(entry: dict[str, Any]) -> int:
+    """业务记录每次状态流转后递增数据版本，并返回新版本号。"""
+    entry[VERSION_FIELD] = entry_version(entry) + 1
+    return int(entry[VERSION_FIELD])
+
 
 class BaseModuleService:
     MODULE = ""
@@ -56,6 +72,7 @@ class BaseModuleService:
         entry["status"] = self.STATUS_ORDER[0]
         entry["pending"] = True
         entry["abnormal"] = False
+        entry[VERSION_FIELD] = 1
         rows.append(entry)
         return entry, []
 
@@ -66,9 +83,12 @@ class BaseModuleService:
         target = self.ACTION_RULES.get(action)
         if target is None:
             return None, f"动作「{action}」不属于{self.MODULE}可执行范围"
+        previous_status = entry.get("status")
         entry["status"] = target
         entry["pending"] = target != self.STATUS_ORDER[-1]
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
+        if previous_status != target:
+            bump_version(entry)
         return entry, f"{self.ENTITY}已{action}"
 
     def domain_snapshot(self) -> dict[str, Any]:

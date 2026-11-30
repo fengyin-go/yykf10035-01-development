@@ -3,6 +3,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
+from app.schemas import (
+    AlertEscalatePayload,
+    TakeoffConfirmPayload,
+    TakeoffOpenPayload,
+    TakeoffSubmitPayload,
+)
 from app.services import SERVICES
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块操作"])
@@ -73,10 +79,10 @@ def assess_route_risk(route_id: str) -> dict:
 
 
 @router.post("/route-alert/{alert_id}/escalate")
-def escalate_route_alert(alert_id: int, new_level: str) -> dict:
-    """升级航线预警等级。"""
+def escalate_route_alert(alert_id: int, payload: AlertEscalatePayload) -> dict:
+    """升级航线预警等级（预警仍送达其他待核航班，并登记办理中的核验冲突）。"""
     route_svc = SERVICES["route_alert"]
-    result = route_svc.escalate_alert_level(alert_id, new_level)
+    result = route_svc.escalate_alert_level(alert_id, payload.new_level)
     if result is None:
         raise HTTPException(status_code=404, detail="预警单不存在")
     return {"ok": True, "data": result}
@@ -301,3 +307,62 @@ def get_active_notifications() -> dict:
     notif_svc = SERVICES["notification"]
     results = notif_svc.get_active_alerts()
     return {"ok": True, "count": len(results), "data": results}
+
+
+# ---- 起飞核验台：flight_briefing → takeoff_check → route_alert ----
+
+
+@router.get("/takeoff-check/briefing/{briefing_id}/scope")
+def get_takeoff_scope(briefing_id: int) -> dict:
+    """核对核验资格：只返回登记起降机场对应航段、且时段覆盖计划时刻的预警。"""
+    briefing_svc = SERVICES["flight_briefing"]
+    briefing = briefing_svc.get_entry(briefing_id)
+    if briefing is None:
+        raise HTTPException(status_code=404, detail=f"简报 {briefing_id} 不存在")
+    check_svc = SERVICES["takeoff_check"]
+    return {
+        "ok": True,
+        "scope": check_svc.scope_review(briefing),
+        "checks": check_svc.list_for_briefing(briefing_id),
+    }
+
+
+@router.post("/takeoff-check/open")
+def open_takeoff_round(payload: TakeoffOpenPayload) -> dict:
+    """签派员从航班简报开启一轮起飞核验，冻结开启时点的简报与预警版本。"""
+    check_svc = SERVICES["takeoff_check"]
+    entry, message = check_svc.open_round(payload.briefing_id, payload.dispatcher or "")
+    if entry is None:
+        return {"ok": False, "message": message}
+    return {"ok": True, "message": message, "entry": entry}
+
+
+@router.post("/takeoff-check/submit")
+def submit_takeoff_round(payload: TakeoffSubmitPayload) -> dict:
+    """提交本轮起飞核验结果；同轮重复/并发提交只保留一份最终可用核验单。"""
+    check_svc = SERVICES["takeoff_check"]
+    entry, message = check_svc.submit_round(
+        payload.briefing_id,
+        payload.round_token.strip(),
+        payload.result.strip(),
+        payload.dispatcher or "",
+        payload.remark or "",
+    )
+    return {"ok": entry is not None, "message": message, "entry": entry}
+
+
+@router.get("/takeoff-check/briefing/{briefing_id}/checks")
+def list_briefing_checks(briefing_id: int) -> dict:
+    """回查某份简报历次起飞核验单（含已冻结的版本快照）。"""
+    check_svc = SERVICES["takeoff_check"]
+    rows = check_svc.list_for_briefing(briefing_id)
+    return {"ok": True, "count": len(rows), "data": rows}
+
+
+@router.post("/route-alert/{alert_id}/takeoff-confirm")
+def takeoff_confirm_from_alert(alert_id: int, payload: TakeoffConfirmPayload) -> dict:
+    """航线预警席位按计划时刻办理起飞确认，依据已办结的起飞核验单确认班次。"""
+    check_svc = SERVICES["takeoff_check"]
+    entry, message = check_svc.confirm_from_alert(
+        alert_id, payload.flight_no.strip(), payload.schedule or "", payload.confirmer or "")
+    return {"ok": entry is not None, "message": message, "entry": entry}

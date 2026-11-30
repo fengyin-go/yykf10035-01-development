@@ -29,3 +29,26 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class TakeoffOpenPayload(BaseModel):
+    briefing_id: int
+    dispatcher: str | None = None
+
+
+class TakeoffSubmitPayload(BaseModel):
+    briefing_id: int
+    round_token: str
+    result: str
+    dispatcher: str | None = None
+    remark: str | None = None
+
+
+class TakeoffConfirmPayload(BaseModel):
+    flight_no: str
+    schedule: str | None = None
+    confirmer: str | None = None
+
+
+class AlertEscalatePayload(BaseModel):
+    new_level: str

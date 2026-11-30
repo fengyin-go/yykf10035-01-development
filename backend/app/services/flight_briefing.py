@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from app.services.base import BaseModuleService
+from app.services.base import BaseModuleService, VERSION_FIELD, bump_version
 from app.store import store
 
 
@@ -59,6 +59,7 @@ class FlightBriefingService(BaseModuleService):
             "status": "待签收",
             "pending": True,
             "abnormal": len(high_alerts) > 0,
+            VERSION_FIELD: 1,
         }
         rows.append(entry)
         return entry
@@ -79,5 +80,6 @@ class FlightBriefingService(BaseModuleService):
                 if r.get("id", 0) <= 3:  # 初始seed可过期
                     r["status"] = "已过期"
                     r["pending"] = False
+                    bump_version(r)
                     count += 1
         return count

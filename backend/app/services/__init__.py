@@ -7,6 +7,7 @@ from app.services.observation import ObservationService
 from app.services.report import ReportService
 from app.services.route_alert import RouteAlertService
 from app.services.flight_briefing import FlightBriefingService
+from app.services.takeoff_check import TakeoffCheckService
 from app.services.instrument import InstrumentService
 from app.services.calibration import CalibrationService
 from app.services.quality import QualityService
@@ -29,6 +30,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "report": ReportService(),
     "route_alert": RouteAlertService(),
     "flight_briefing": FlightBriefingService(),
+    "takeoff_check": TakeoffCheckService(),
     "instrument": InstrumentService(),
     "calibration": CalibrationService(),
     "quality": QualityService(),
